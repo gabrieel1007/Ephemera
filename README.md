@@ -1,6 +1,6 @@
 # Ephemera
 
-Ephemera é um serviço simples, construído em **NestJS**, que recebe webhooks do GitHub e sobe automaticamente um ambiente de preview local para Pull Requests que serão mergeados na branch `homolog`. O objetivo é permitir que o time de QA teste o conteúdo de um PR **antes** dele ser integrado, sem precisar fazer isso manualmente.
+Ephemera é um serviço simples, construído em **NestJS**, que recebe webhooks do GitHub e sobe automaticamente um ambiente de preview local para Pull Requests que serão mergeados na branch `homolog`. O objetivo é permitir que o time de QA teste o conteúdo de um PR **antes** ele ser integrado, sem precisar fazer isso manualmente.
 
 ## Como funciona
 
@@ -32,7 +32,7 @@ GithubWebhookService
         ├── filtra: pull_request.base.ref === 'homolog'
         │
         ▼
-   PreviewEnvironmentService
+   PreviewEnvironmentService (em desenvolvimento)
         │
         ├── opened / synchronize → clone/fetch + checkout da branch + start dev
         └── closed               → para o processo do ambiente
@@ -42,14 +42,14 @@ GithubWebhookService
 
 ```
 src/
-├── github-webhook/
-│   ├── github-webhook.controller.ts
-│   ├── github-webhook.service.ts
+├── webhook/
+│   ├── controllers/
+│   │   └── github-webhook.controller.ts
+│   ├── services/
+│   │   └── github-webhook.service.ts
 │   └── types/
-│       └── github-webhook.types.ts
-├── preview-environment/
-│   ├── preview-environment.service.ts
-│   └── preview-environment.controller.ts (opcional, para consultar status)
+│       └── github-pull-request-webhook-payload.type.ts
+├── app.module.ts
 └── main.ts
 ```
 
@@ -67,7 +67,7 @@ Headers esperados:
 | `X-Hub-Signature-256` | Assinatura HMAC do payload, usada para validar a origem |
 | `X-GitHub-Delivery`   | UUID único da entrega (útil para logs)                  |
 
-Body: payload padrão de `pull_request` enviado pelo GitHub (ver `github-webhook.types.ts`).
+Body: payload padrão de `pull_request` enviado pelo GitHub (ver `github-pull-request-webhook-payload.type.ts`).
 
 ## Ações tratadas
 
@@ -83,10 +83,10 @@ Apenas PRs com `base.ref === 'homolog'` são processados; os demais são ignorad
 
 ```bash
 # instalar dependências
-bun install
+yarn install
 
 # subir em modo dev
-bun run start:dev
+yarn run start:dev
 ```
 
 Configure um túnel (ex: `ngrok`, `cloudflared`) apontando para a porta do Ephemera e registre a URL pública como webhook no repositório do GitHub, selecionando o evento `Pull requests`.
@@ -100,10 +100,23 @@ BASE_BRANCH=homolog
 REPOSITORIES_PATH=/caminho/onde/os/clones/serao/armazenados
 ```
 
+## Como rodar os testes
+
+```bash
+yarn test         # unitários
+yarn test:watch   # modo watch
+yarn test:cov     # com cobertura
+```
+
 ## Roadmap / próximos passos
 
 - [ ] Validação de assinatura HMAC do webhook
+- [ ] Tratamento por `action` (`opened`, `synchronize`, `closed`)
+- [ ] Operações git (clone, fetch, checkout da branch)
+- [ ] Criação do `PreviewEnvironmentService` (extrair lógica do `GithubWebhookService`)
 - [ ] Suporte a múltiplos PRs simultâneos (um processo/porta por PR)
+- [ ] Uso das variáveis de ambiente (`ConfigService`)
+- [ ] Parar processo do ambiente quando PR é fechado
 - [ ] Rotina de limpeza de ambientes órfãos (PRs fechados sem webhook processado)
 - [ ] Logs estruturados por PR para facilitar debug
 
