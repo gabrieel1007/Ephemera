@@ -55,7 +55,8 @@
     "test": {
       "environment": "node",
       "include": [
-        "src/**/*.spec.ts"
+        "src/**/*.spec.ts",
+        "test/**/*.test.ts"
       ],
       "coverage": {
         "provider": "v8",
