@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
-import { GithubWebhookService } from './webhook/services/github-webhook.service';
-import { GithubWebhookController } from './webhook/controllers/github-webhook.controller';
+import { ConfigModule } from '@nestjs/config';
+import { ProcessModule } from './process/process.module';
+import { WebhookModule } from './webhook/webhook.module';
 
 @Module({
-  imports: [],
-  providers: [GithubWebhookService],
-  controllers: [GithubWebhookController],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    ProcessModule,
+    WebhookModule,
+  ],
 })
 export class AppModule {}
