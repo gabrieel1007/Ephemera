@@ -66,3 +66,13 @@ yarn test:cov      # com cobertura v8
 ```
 
 Stack: Vitest + `@nestjs/testing` + supertest. Testes unitários em `test/**/unit/`, e2e em `test/**/e2e/`. Toda I/O (fs, child_process, env, services vizinhos) é mockada.
+
+## Documentação profunda
+
+Para entender melhor o projeto (propósito, arquitetura, fluxos completos):
+
+- [`docs/purpose.md`](docs/purpose.md) — problema que resolve, pra quem, o que **não** é.
+- [`docs/vision-general.md`](docs/vision-general.md) — arquitetura, decisões, trade-offs.
+- [`docs/structure.md`](docs/structure.md) — árvore de pastas e responsabilidades por arquivo.
+- [`docs/flux.md`](docs/flux.md) — fluxos completos (boot, webhook, erros, clone).
+- [`AGENTS.md`](AGENTS.md) — referência técnica completa (envs, testes, comandos, débitos, roadmap).
