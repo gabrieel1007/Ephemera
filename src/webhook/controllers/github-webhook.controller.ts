@@ -12,6 +12,11 @@ export class GithubWebhookController {
     @Headers('x-github-event') event: string,
     @Headers('x-hub-signature-256') signature: string,
   ) {
-    return this.githubWebhookService.handle(body, event, signature);
+    if (event != 'pull_request') {
+      return {
+        message: `Evento ${event} recebido, mas não será processado.`,
+      };
+    }
+    return this.githubWebhookService.execute(body);
   }
 }
