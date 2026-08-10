@@ -1,125 +1,68 @@
 # Ephemera
 
-Ephemera é um serviço simples, construído em **NestJS**, que recebe webhooks do GitHub e sobe automaticamente um ambiente de preview local para Pull Requests que serão mergeados na branch `homolog`. O objetivo é permitir que o time de QA teste o conteúdo de um PR **antes** ele ser integrado, sem precisar fazer isso manualmente.
+Serviço NestJS que recebe webhooks do GitHub e prepara um ambiente de preview local para Pull Requests cuja branch de destino é `homolog`. O time de QA consegue testar o conteúdo de um PR **antes** dele ser mergeado, sem deploy manual.
+
+Sem Docker por PR, sem orquestração complexa — apenas clone, instala, roda. A complexidade evolui só quando necessário.
 
 ## Como funciona
 
-1. O GitHub envia um webhook (`pull_request`) sempre que um PR é aberto, atualizado ou fechado.
-2. O Ephemera recebe esse payload, valida a assinatura e identifica:
-   - a branch de origem do PR (`pull_request.head.ref`)
-   - a branch de destino (`pull_request.base.ref`)
-3. Se a branch de destino for `homolog`, o Ephemera:
-   - faz o clone (ou fetch, se já existir localmente) do repositório na branch informada
-   - instala as dependências
-   - sobe o projeto em modo de desenvolvimento
-4. A QA acessa o ambiente rodando localmente para validar o que será integrado à `homolog`.
-5. Quando o PR é fechado ou mergeado, o Ephemera derruba o ambiente correspondente.
+1. GitHub envia `POST /webhooks` com evento `pull_request`.
+2. O controller filtra por `x-github-event: pull_request`. Outros eventos retornam `{ message: 'Evento <X> recebido, mas não será processado.' }`.
+3. O service valida o payload (`base.ref === 'homolog'`, `head.ref` e `repository.name` presentes).
+4. Lista os projetos locais (no `dirname(process.cwd())`) via `ListProjectsService`.
+5. Se o projeto do PR não estiver na lista, `InstallProjectService` executa `git clone <GIT_REPO_URL>/<projectName>.git` no `parentDir`.
 
-A ideia central é manter o fluxo **o mais simples possível**: sem orquestração complexa, sem múltiplos ambientes isolados por container — apenas clone, instala, roda.
-
-## Fluxo do webhook
-
-```
-GitHub (PR opened/synchronize/closed)
-        │
-        ▼
-POST /webhooks  (GithubWebhookController)
-        │
-        ▼
-GithubWebhookService
-        │
-        ├── valida assinatura (x-hub-signature-256)
-        ├── filtra: pull_request.base.ref === 'homolog'
-        │
-        ▼
-   PreviewEnvironmentService (em desenvolvimento)
-        │
-        ├── opened / synchronize → clone/fetch + checkout da branch + start dev
-        └── closed               → para o processo do ambiente
-```
-
-## Estrutura básica do projeto
-
-```
-src/
-├── webhook/
-│   ├── controllers/
-│   │   └── github-webhook.controller.ts
-│   ├── services/
-│   │   └── github-webhook.service.ts
-│   └── types/
-│       └── github-pull-request-webhook-payload.type.ts
-├── app.module.ts
-└── main.ts
-```
-
-## Endpoint principal
+## Endpoint
 
 **`POST /webhooks`**
 
-Recebe o payload de eventos `pull_request` do GitHub.
+| Header                | Descrição                                                                  |
+| --------------------- | -------------------------------------------------------------------------- |
+| `X-GitHub-Event`      | Tipo do evento. Apenas `pull_request` é processado.                        |
+| `X-Hub-Signature-256` | Assinatura HMAC. **Hoje é aceita mas não validada.**                      |
+| `X-GitHub-Delivery`   | UUID da entrega (não usado).                                              |
 
-Headers esperados:
+Body: payload padrão de `pull_request` do GitHub.
 
-| Header                | Descrição                                               |
-| --------------------- | ------------------------------------------------------- |
-| `X-GitHub-Event`      | Tipo do evento (`pull_request`, `ping`, etc.)           |
-| `X-Hub-Signature-256` | Assinatura HMAC do payload, usada para validar a origem |
-| `X-GitHub-Delivery`   | UUID único da entrega (útil para logs)                  |
+Respostas:
 
-Body: payload padrão de `pull_request` enviado pelo GitHub (ver `github-pull-request-webhook-payload.type.ts`).
-
-## Ações tratadas
-
-| `action` do PR | Comportamento do Ephemera                                                |
-| -------------- | ------------------------------------------------------------------------ |
-| `opened`       | Clona a branch e sobe o projeto em dev                                   |
-| `synchronize`  | Atualiza (pull) a branch já clonada e reinicia o processo, se necessário |
-| `closed`       | Encerra o processo do ambiente de preview                                |
-
-Apenas PRs com `base.ref === 'homolog'` são processados; os demais são ignorados.
-
-## Como rodar localmente
-
-```bash
-# instalar dependências
-yarn install
-
-# subir em modo dev
-yarn run start:dev
-```
-
-Configure um túnel (ex: `ngrok`, `cloudflared`) apontando para a porta do Ephemera e registre a URL pública como webhook no repositório do GitHub, selecionando o evento `Pull requests`.
+| Status | Quando                                       | Body                                                                  |
+| ------ | -------------------------------------------- | --------------------------------------------------------------------- |
+| 201    | Evento ≠ `pull_request`                      | `{ message: "Evento <event> recebido, mas não será processado." }`   |
+| 201    | `pull_request` válido                        | `{ received: true, projects: string[] \| null }`                     |
+| 400    | `pull_request` inválido                      | `{ statusCode: 400, message: string, error: "Bad Request" }`          |
 
 ## Variáveis de ambiente
 
-```env
-PORT=3000
-GITHUB_WEBHOOK_SECRET=seu_secret_aqui
-BASE_BRANCH=homolog
-REPOSITORIES_PATH=/caminho/onde/os/clones/serao/armazenados
-```
+| Nome             | Obrigatório | Default              | Descrição                                                                                          |
+| ---------------- | ----------- | -------------------- | -------------------------------------------------------------------------------------------------- |
+| `PORT`           | não         | `3000`               | Porta HTTP do servidor.                                                                            |
+| `GIT_REPO_URL`   | **sim**     | —                    | URL base do git (HTTPS ou SSH). O nome do projeto é anexado: `${GIT_REPO_URL}/${name}.git`. Se ausente, a aplicação **falha no boot**. |
 
-## Como rodar os testes
+## Como rodar
 
 ```bash
-yarn test         # unitários
-yarn test:watch   # modo watch
-yarn test:cov     # com cobertura
+# instalar deps
+yarn install
+
+# configurar .env (cp env.example .env e preencher)
+yarn run start:dev
 ```
 
-## Roadmap / próximos passos
+Sem túnel público o GitHub não consegue entregar webhooks para a máquina local — use `ngrok` ou `cloudflared` apontando para a porta do Ephemera e registre a URL como webhook no GitHub (evento "Pull requests").
 
-- [ ] Validação de assinatura HMAC do webhook
-- [ ] Tratamento por `action` (`opened`, `synchronize`, `closed`)
-- [ ] Operações git (clone, fetch, checkout da branch)
-- [ ] Criação do `PreviewEnvironmentService` (extrair lógica do `GithubWebhookService`)
-- [ ] Suporte a múltiplos PRs simultâneos (um processo/porta por PR)
-- [ ] Uso das variáveis de ambiente (`ConfigService`)
-- [ ] Parar processo do ambiente quando PR é fechado
-- [ ] Rotina de limpeza de ambientes órfãos (PRs fechados sem webhook processado)
-- [ ] Logs estruturados por PR para facilitar debug
+Para testar com Docker (imagem de produção):
 
-## Filosofia do projeto
+```bash
+docker compose up --build
+```
 
-Ephemera não tenta ser uma plataforma completa de preview environments (sem Docker Compose por PR, sem roteamento dinâmico por enquanto). A proposta é resolver o problema real — QA conseguir testar o que vai para `homolog` sem depender de deploy manual — da forma mais direta possível, evoluindo a complexidade apenas quando necessário.
+## Testes
+
+```bash
+yarn test          # roda uma vez
+yarn test:watch    # watch mode
+yarn test:cov      # com cobertura v8
+```
+
+Stack: Vitest + `@nestjs/testing` + supertest. Testes unitários em `test/**/unit/`, e2e em `test/**/e2e/`. Toda I/O (fs, child_process, env, services vizinhos) é mockada.
