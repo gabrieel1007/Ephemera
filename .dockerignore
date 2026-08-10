@@ -1,0 +1,41 @@
+# Build artifacts and dev artifacts (rebuilt inside the image)
+node_modules
+dist
+coverage
+.nyc_output
+**/*.tsbuildinfo
+.tsbuildinfo
+
+# VCS
+.git
+.gitignore
+.github
+
+# Local config and secrets (the app reads env at runtime, not from the image)
+.env
+.env.*
+!.env.example
+.opencode
+
+# IDE / OS
+.vscode
+.idea
+.DS_Store
+*.swp
+
+# Logs
+*.log
+logs
+
+# Tests (not shipped to production)
+test
+**/*.spec.ts
+**/*.test.ts
+
+# Docs and scratch notes (useful locally, not needed at runtime)
+README.md
+coisas-para-fazer.txt
+AGENTS.md
+
+# Alternate lockfile (project uses yarn)
+package-lock.json
